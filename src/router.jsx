@@ -86,6 +86,7 @@ export const router = createBrowserRouter([
                       { path: 'staff', lazy: page(() => import('./pages/Staff/AttendancePage.jsx')) },
                       { path: 'staff/contracts', lazy: page(() => import('./pages/Staff/ContractsPage.jsx')) },
                       { path: 'staff/responsible', lazy: page(() => import('./pages/Staff/ResponsiblePage.jsx')) },
+                      { path: 'staff/trainings', lazy: page(() => import('./pages/Staff/TrainingsPage.jsx')) },
                       { path: 'audit', lazy: page(() => import('./pages/Audit/Index.jsx')) },
                       { path: 'subject', lazy: page(() => import('./pages/Subject/Index.jsx')) },
                       { path: 'handbook-phones', lazy: page(() => import('./pages/Handbook/PhonesPage.jsx')) },

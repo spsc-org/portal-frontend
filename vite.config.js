@@ -37,7 +37,7 @@ const BACKEND_PREFIXES = [
 // префіксом — Blade-сторінки (/staff/summary-print, /staff/vacation-schedule)
 // — іде на бекенд.
 const SPA_OVERLAP = {
-  '/staff': /^\/staff(?:\/(?:contracts|responsible))?\/?(?:[?#].*)?$/,
+  '/staff': /^\/staff(?:\/(?:contracts|responsible|trainings))?\/?(?:[?#].*)?$/,
   // /profile — SPA-сторінка; бекенд під префіксом лишається лише для легасі /profile/avatar.
   '/profile': /^\/profile\/?(?:[?#].*)?$/,
 }

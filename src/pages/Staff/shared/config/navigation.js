@@ -5,4 +5,5 @@ export const STAFF_NAVIGATION = [
     {key: "attendance", label: "Відвідуваність", icon: "fa-solid fa-calendar-check", href: "/staff"},
     {key: "contracts", label: "Контракти", icon: "fa-solid fa-file-contract", href: "/staff/contracts"},
     {key: "responsible", label: "Відповідальні", icon: "fa-solid fa-user-shield", href: "/staff/responsible"},
+    {key: "trainings", label: "Навчання", icon: "fa-solid fa-graduation-cap", href: "/staff/trainings"},
 ];

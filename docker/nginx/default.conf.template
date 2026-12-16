@@ -8,6 +8,14 @@ map $http_upgrade $connection_upgrade {
     ''      close;
 }
 
+# Перед контейнером стоїть Apache VM, який завершує TLS і сам ставить X-Forwarded-Proto.
+# Його значення передаємо далі, інакше $scheme (тут завжди http) перезапише https і Laravel
+# (TrustProxies) будуватиме http-URL і редіректи. Прямий запит на порт — $scheme.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ''      $scheme;
+}
+
 server {
     listen 80;
     server_name _;
@@ -25,7 +33,7 @@ server {
     proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_set_header X-Forwarded-Host $http_host;
     proxy_set_header Connection "";
     proxy_read_timeout 300s;
@@ -71,7 +79,7 @@ server {
 
     # ---- SPA_OVERLAP: SPA-маршрути під backend-префіксами ----
     # Навігація браузера (Accept: text/html) → SPA, XHR/fetch → бекенд.
-    location ~ ^/staff(/(contracts|responsible))?/?$ {
+    location ~ ^/staff(/(contracts|responsible|trainings))?/?$ {
         if ($http_accept ~* "text/html") { rewrite ^ /index.html last; }
         proxy_pass ${API_UPSTREAM};
     }
@@ -91,7 +99,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;
     }
