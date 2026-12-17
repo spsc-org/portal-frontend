@@ -84,6 +84,14 @@ export default defineConfig(({ mode }) => {
     legacy: {
       inconsistentCjsInterop: true,
     },
+    build: {
+      // Tailwind v4 задає палітру в oklch() (Chrome 111+). На Windows 7/8 Chrome застряг
+      // на 109 — без фолбеків --color-* там невалідні й лишається лише чорне/біле.
+      // Нижча ціль змушує Lightning CSS (мініфікатор Vite) дописати hex-фолбеки
+      // (oklch → #hex + @supports lab/p3). Нижче Chrome 99 не опускатися немає сенсу:
+      // Tailwind v4 кладе все в @layer, а cascade layers без поліфілу — з Chrome 99.
+      cssTarget: ['chrome99', 'edge99', 'firefox97', 'safari15.4'],
+    },
     server: {
       port: 3000,
       strictPort: true,
