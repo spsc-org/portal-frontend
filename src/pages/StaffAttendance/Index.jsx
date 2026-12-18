@@ -56,6 +56,7 @@ const Index = () => {
                             workingDays={options.working_days}
                             zpValue={vm.zpValue}
                             onToggleZp={vm.toggleZp}
+                            canOpenTrainings={vm.canOpenTrainings}
                         />
                         <AttendanceLegend absenceTypes={options.absence_types} />
                     </>
@@ -67,6 +68,7 @@ const Index = () => {
                         onDelete={vm.requestDelete}
                         onManageDocuments={vm.manageDocuments}
                         absenceTypes={options.absence_types}
+                        canOpenTrainings={vm.canOpenTrainings}
                     />
                 )}
 

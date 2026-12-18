@@ -1,11 +1,9 @@
-import { Typography } from "@material-tailwind/react";
-
 const AttendanceLegend = ({ absenceTypes }) => (
-    <div className="mt-4 flex flex-wrap gap-4 px-2">
+    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 px-1">
         {absenceTypes.filter(type => type.value !== 'home_based').map(type => (
             <div key={type.value} className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: type.color }}></span>
-                <Typography className="text-[10px] font-bold text-gray-700 dark:text-gray-300">{type.caption}</Typography>
+                <span className="h-3 w-3 rounded-sm border border-black/10" style={{ backgroundColor: type.color }}></span>
+                <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{type.caption}</span>
             </div>
         ))}
     </div>

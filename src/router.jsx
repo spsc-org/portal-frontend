@@ -118,6 +118,16 @@ export const router = createBrowserRouter([
                     children: [{ path: 'search', lazy: page(() => import('./pages/AdvancedSearch/Index.jsx')) }],
                   },
 
+                  // --- pageAccess + Gate mass-search.read ---
+                  // (перегляд завдання бекенд гейтить ще й MassSearchJobPolicy::view — лише автор)
+                  {
+                    element: <RequirePage gate={{ page: 'mass-search', action: 'read' }} />,
+                    children: [
+                      { path: 'mass-search', lazy: page(() => import('./pages/MassSearch/Index.jsx')) },
+                      { path: 'mass-search/:jobId', lazy: page(() => import('./pages/MassSearch/JobShow.jsx')) },
+                    ],
+                  },
+
                   // --- pageAccess + Gate statistic.read ---
                   {
                     element: <RequirePage gate={{ page: 'statistic', action: 'read' }} />,

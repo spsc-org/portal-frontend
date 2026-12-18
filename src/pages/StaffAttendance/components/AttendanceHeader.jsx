@@ -27,7 +27,7 @@ const AttendanceHeader = ({
                             type="button"
                             onClick={() => onViewModeChange(mode.id)}
                             aria-pressed={viewMode === mode.id}
-                            className={`flex h-8 items-center gap-1.5 px-3 text-xs transition-colors ${
+                            className={`flex h-8 items-center gap-1.5 px-3 text-sm transition-colors ${
                                 viewMode === mode.id
                                     ? "bg-blue-600 text-white"
                                     : "bg-white text-gray-600 hover:bg-blue-50 hover:text-blue-600 dark:bg-neutral-800 dark:text-gray-300 dark:hover:bg-neutral-700"

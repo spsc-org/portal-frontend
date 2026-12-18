@@ -52,7 +52,8 @@ const AbsenceDetailsCard = observer(({ absence, onEdit, onDelete, onManageDocume
     );
 });
 
-const HoverTooltip = ({ absence, onEdit, onDelete, onManageDocuments, children }) => {
+/** renderCard(hide) — власний вміст підказки (список підстав доріжки); інакше — картка заявки. */
+const HoverTooltip = ({ absence, onEdit, onDelete, onManageDocuments, renderCard, children }) => {
     const [isVisible, setIsVisible] = useState(false);
     const [position, setPosition] = useState({ top: 0, left: 0 });
     const hideTimer = useRef(null);
@@ -74,8 +75,10 @@ const HoverTooltip = ({ absence, onEdit, onDelete, onManageDocuments, children }
         const offsetX = 15;
         const offsetY = 15;
         setPosition({
-            top: e.clientY + window.scrollY + offsetY,
-            left: e.clientX + window.scrollX + offsetX
+            // position: fixed — координати вікна, без window.scrollX/scrollY
+            // (інакше на прокрученій сторінці підказка опинялась за екраном).
+            top: e.clientY + offsetY,
+            left: e.clientX + offsetX
         });
         setIsVisible(true);
     };
@@ -110,7 +113,9 @@ const HoverTooltip = ({ absence, onEdit, onDelete, onManageDocuments, children }
                     onMouseLeave={handleMouseLeave}
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <AbsenceDetailsCard absence={absence} onEdit={onEdit} onDelete={onDelete} onManageDocuments={onManageDocuments} hide={() => setIsVisible(false)} />
+                    {renderCard
+                        ? renderCard(() => setIsVisible(false))
+                        : <AbsenceDetailsCard absence={absence} onEdit={onEdit} onDelete={onDelete} onManageDocuments={onManageDocuments} hide={() => setIsVisible(false)} />}
                 </div>
             )}
         </>
@@ -120,10 +125,11 @@ const HoverTooltip = ({ absence, onEdit, onDelete, onManageDocuments, children }
 HoverTooltip.propTypes = {
     absence: PropTypes.shape({
         id: PropTypes.number,
-    }).isRequired,
-    onEdit: PropTypes.func.isRequired,
-    onDelete: PropTypes.func.isRequired,
-    onManageDocuments: PropTypes.func.isRequired,
+    }),
+    onEdit: PropTypes.func,
+    onDelete: PropTypes.func,
+    onManageDocuments: PropTypes.func,
+    renderCard: PropTypes.func,
     children: PropTypes.node.isRequired,
 };
 

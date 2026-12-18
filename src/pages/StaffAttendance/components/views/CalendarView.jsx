@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
 import { observer } from 'mobx-react-lite';
 import PropTypes from 'prop-types';
-import { Card } from "@material-tailwind/react";
 import { format, isSameDay, getDay, parseISO, differenceInDays, isFirstDayOfMonth } from 'date-fns';
 import { uk } from 'date-fns/locale';
 import { CALENDAR_DIMENSIONS } from '../../constants/attendanceConfig.js';
+import { useNavigate } from 'react-router';
 import HoverTooltip from "../HoverTooltip.jsx";
+import GroundsCard from "../GroundsCard.jsx";
+import { groundsLabel, laneItems, laneSegments, trainingHref } from '../../model/calendarLane.js';
 
 // observer (замість React.memo): zpValue читає оптимістичний стан ЗП з VM.
-const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, onCellClick, onEdit, onDelete, onManageDocuments, dateInterval, workingDays, absenceTypes, zpValue, onToggleZp }) => {
+const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, onCellClick, onEdit, onDelete, onManageDocuments, dateInterval, workingDays, absenceTypes, zpValue, onToggleZp, canOpenTrainings }) => {
+    const navigate = useNavigate();
     const today = new Date();
     const { CELL_WIDTH, EMPLOYEE_NAME_COLUMN_WIDTH } = CALENDAR_DIMENSIONS;
     const [hoveredCell, setHoveredCell] = useState(null);
@@ -34,6 +37,13 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
 
     const isWorkingDay = (day) => workingDays.includes(getDay(day));
 
+    // Довідкові оверлей-типи (AbsenceType::isOverlay() — "Курси та навчання",
+    // "Виїзд за межі гарнізону") разом із курсами реєстру "Навчання"
+    // (row.trainings) йдуть другою доріжкою під основним баром: вони можуть
+    // збігатися з основною зайнятістю і між собою (model/calendarLane.js).
+    const overlayTypeSlugs = new Set(absenceTypes.filter(t => t.is_overlay).map(t => t.value));
+    const dayOffset = (date) => EMPLOYEE_NAME_COLUMN_WIDTH + differenceInDays(date, dateInterval.start) * CELL_WIDTH;
+
     const hexToRgba = (hex, alpha) => {
         const r = parseInt(hex.slice(1, 3), 16);
         const g = parseInt(hex.slice(3, 5), 16);
@@ -42,17 +52,17 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
     };
 
     return (
-        <Card data-i-doc="view:staff-attendance-calendar-view" className="overflow-hidden border border-gray-200 dark:border-neutral-700 dark:bg-neutral-900 shadow-none rounded-2xl mt-2">
+        <div data-i-doc="view:staff-attendance-calendar-view" className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
             <div ref={scrollContainerRef} className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-700">
-                <table className="w-full table-fixed text-left border-collapse border-hidden">
+                <table className="w-full table-fixed border-collapse border-hidden text-left text-xs text-gray-700 dark:text-gray-300">
                     <thead>
-                        <tr className="bg-gray-50/50 dark:bg-neutral-800/50">
-                            <th className="sticky left-0 z-30 bg-gray-50 dark:bg-neutral-800 p-2" style={{ width: `${EMPLOYEE_NAME_COLUMN_WIDTH}px` }}>Співробітник</th>
+                        <tr className="bg-gray-100 dark:bg-neutral-900">
+                            <th className="sticky left-0 z-30 border border-gray-200 bg-gray-100 px-1.5 py-2 text-xs font-semibold text-gray-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-gray-300" style={{ width: `${EMPLOYEE_NAME_COLUMN_WIDTH}px` }}>Співробітник</th>
                             {days.map(day => (
-                                <th key={day.toString()} className={`p-1 border border-gray-200 text-center text-[10px] w-[36px] ${!isWorkingDay(day) ? 'bg-gray-200/50 dark:bg-neutral-700/80' : ''} ${isSameDay(day, today) ? 'border-r-2 border-r-blue-500' : ''}`}>
+                                <th key={day.toString()} className={`w-9 border border-gray-200 p-1 text-center text-[11px] font-semibold dark:border-neutral-700 ${!isWorkingDay(day) ? 'bg-gray-200 text-gray-600 dark:bg-neutral-700 dark:text-gray-400' : 'text-gray-800 dark:text-gray-300'} ${isSameDay(day, today) ? 'border-r-2 border-r-blue-500 dark:border-r-blue-400' : ''}`}>
                                     {isFirstDayOfMonth(day) ? (
                                         <div className="flex flex-col items-center">
-                                            <span className="font-bold text-[9px] text-blue-600">{format(day, 'MMM', { locale: uk })}</span>
+                                            <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400">{format(day, 'MMM', { locale: uk })}</span>
                                             <span>{format(day, 'd')}</span>
                                         </div>
                                     ) : (
@@ -63,14 +73,18 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
                         </tr>
                     </thead>
                     <tbody>
-                        {isLoading ? <tr><td colSpan={days.length + 1} className="p-12 text-center">Завантаження...</td></tr> : calendarData.map((row) => (
-                            <tr key={row.employee_id} className="group relative h-7 hover:bg-blue-50 dark:hover:bg-blue-900/25">
-                                <td className="sticky left-0 z-20 bg-white dark:bg-neutral-800 group-hover:bg-blue-50 dark:group-hover:bg-neutral-700 p-1 border border-gray-200 dark:border-neutral-700 flex items-center gap-1 text-[10px] h-7 transition-colors">
+                        {isLoading ? <tr><td colSpan={days.length + 1} className="px-3 py-8 text-center text-sm text-gray-600 dark:text-gray-400">Завантаження…</td></tr> : calendarData.map((row) => {
+                            const segments = laneSegments(laneItems(row, overlayTypeSlugs, getTypeColor), dateInterval);
+                            // Рядок з другою доріжкою вищий: бар 2–26px, доріжка 28–42px.
+                            const rowHeight = segments.length > 0 ? 'h-11' : 'h-7';
+                            return (
+                            <tr key={row.employee_id} className={`group relative ${rowHeight}`}>
+                                <td className={`sticky left-0 z-20 flex ${rowHeight} items-center gap-1.5 border border-gray-200 bg-white px-1.5 text-xs text-gray-700 transition-colors group-hover:bg-gray-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-gray-300 dark:group-hover:bg-neutral-700`}>
                                     <input
                                         type="checkbox"
                                         checked={zpValue(row)}
                                         onChange={(e) => onToggleZp(row, e.target.checked)}
-                                        className="w-3 h-3 cursor-pointer"
+                                        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-blue-600"
                                         title="ЗП"
                                     />
                                     <span className="truncate">{row.full_name}</span>
@@ -78,19 +92,19 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
                                 {days.map(day => (
                                     <td
                                         key={day.toString()}
-                                        className={`p-0 border dark:border-neutral-700 h-7 cursor-pointer group-hover:bg-blue-50 dark:group-hover:bg-blue-900/25 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors relative ${!isWorkingDay(day) ? 'bg-gray-100 dark:bg-neutral-700/40' : ''} ${isSameDay(day, today) ? 'border-r-2 border-r-blue-500' : ''}`}
+                                        className={`relative ${rowHeight} cursor-pointer border border-gray-200 p-0 transition-colors hover:bg-blue-50 dark:border-neutral-700 dark:hover:bg-blue-900/30 ${!isWorkingDay(day) ? 'bg-gray-100 dark:bg-neutral-700/40' : 'group-hover:bg-gray-50 dark:group-hover:bg-neutral-700/60'} ${isSameDay(day, today) ? 'border-r-2 border-r-blue-500 dark:border-r-blue-400' : ''}`}
                                         onClick={() => onCellClick(row.employee_id, day)}
                                         onMouseEnter={() => setHoveredCell(`${row.employee_id}-${day.toString()}`)}
                                         onMouseLeave={() => setHoveredCell(null)}
                                     >
                                         {hoveredCell === `${row.employee_id}-${day.toString()}` && (
-                                            <div className="absolute inset-0 flex items-center justify-center bg-blue-100/80 dark:bg-blue-800/50">
+                                            <div className="absolute inset-0 flex items-center justify-center bg-blue-50 dark:bg-blue-900/40">
                                                 <i className="fa-solid fa-plus text-blue-600 dark:text-blue-400 text-xs"></i>
                                             </div>
                                         )}
                                     </td>
                                 ))}
-                                {row.absences.map(abs => {
+                                {row.absences.filter(abs => !overlayTypeSlugs.has(abs.type_slug)).map(abs => {
                                     const startDate = parseISO(abs.start_date);
                                     const today = new Date();
                                     today.setHours(0, 0, 0, 0);
@@ -108,7 +122,7 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
                                     const showEnd = endDate > dateInterval.end ? dateInterval.end : endDate;
                                     if (showStart > showEnd) return null;
                                     const isOpen = !abs.end_date;
-                                    const leftOffset = 180 + differenceInDays(showStart, dateInterval.start) * CELL_WIDTH;
+                                    const leftOffset = dayOffset(showStart);
                                     const width = (differenceInDays(showEnd, showStart) + 1) * CELL_WIDTH;
                                     const hasDocuments = abs.documents && abs.documents.length > 0;
 
@@ -188,12 +202,52 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
                                         </td>
                                     );
                                 })}
+                                {segments.map(segment => {
+                                    const [first] = segment.items;
+                                    const isSingle = segment.items.length === 1;
+                                    const colors = [...new Set(segment.items.map(item => item.color))];
+                                    // Кілька підстав різних кольорів — смуги кольорів по черзі.
+                                    const background = colors.length > 1
+                                        ? `repeating-linear-gradient(135deg, ${colors.map((c, i) => `${c} ${i * 6}px ${(i + 1) * 6}px`).join(', ')})`
+                                        : colors[0];
+                                    const label = isSingle
+                                        ? (first.kind === 'training' ? first.training.name : first.absence.reason)
+                                        : groundsLabel(segment.items.length);
+                                    const isClickable = isSingle && (first.kind === 'absence' || canOpenTrainings);
+                                    const handleClick = () => {
+                                        if (!isClickable) return; // кілька підстав — вибір у підказці
+                                        if (first.kind === 'absence') onEdit(first.absence);
+                                        else navigate(trainingHref(first.training.id));
+                                    };
+                                    return (
+                                        <td key={segment.start.getTime()} className="p-0 absolute pointer-events-none"
+                                            style={{ left: `${dayOffset(segment.start)}px`, width: `${(differenceInDays(segment.end, segment.start) + 1) * CELL_WIDTH}px`, top: '28px' }}>
+                                            <HoverTooltip renderCard={(hide) => (
+                                                <GroundsCard segment={segment} absenceTypes={absenceTypes} canOpenTrainings={canOpenTrainings}
+                                                             onEdit={onEdit} onDelete={onDelete} hide={hide} />
+                                            )}>
+                                                <div
+                                                    className={`pointer-events-auto mx-px flex h-3.5 items-center gap-1 rounded-full px-1.5 shadow-sm transition-all duration-200 hover:z-50 hover:scale-105 ${isClickable ? 'cursor-pointer' : 'cursor-help'}`}
+                                                    style={{ background, opacity: isSingle && first.pending ? 0.5 : 0.9 }}
+                                                    onClick={handleClick}
+                                                >
+                                                    {!isSingle && <i className="fa-solid fa-layer-group text-[7px] text-white" aria-hidden="true"></i>}
+                                                    {isSingle && first.kind === 'training' && <i className="fa-solid fa-graduation-cap text-[7px] text-white" aria-hidden="true"></i>}
+                                                    {label && (
+                                                        <span className="min-w-0 flex-1 truncate text-[7px] font-semibold leading-none text-white">{label}</span>
+                                                    )}
+                                                </div>
+                                            </HoverTooltip>
+                                        </td>
+                                    );
+                                })}
                             </tr>
-                        ))}
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>
-        </Card>
+        </div>
     );
 }, (prev, next) => {
     return prev.calendarData === next.calendarData &&
@@ -201,7 +255,8 @@ const CalendarView = observer(({ days, calendarData, isLoading, getTypeColor, on
            prev.isLoading === next.isLoading &&
            prev.dateInterval === next.dateInterval &&
            prev.workingDays === next.workingDays &&
-           prev.absenceTypes === next.absenceTypes;
+           prev.absenceTypes === next.absenceTypes &&
+           prev.canOpenTrainings === next.canOpenTrainings;
 });
 
 CalendarView.propTypes = {
@@ -215,6 +270,7 @@ CalendarView.propTypes = {
         full_name: PropTypes.string,
         zp: PropTypes.bool,
         absences: PropTypes.array,
+        trainings: PropTypes.array,
     })).isRequired,
     isLoading: PropTypes.bool.isRequired,
     holidays: PropTypes.array,
@@ -223,6 +279,7 @@ CalendarView.propTypes = {
         value: PropTypes.string,
         caption: PropTypes.string,
         color: PropTypes.string,
+        is_overlay: PropTypes.bool,
     })).isRequired,
     onCellClick: PropTypes.func.isRequired,
     onEdit: PropTypes.func.isRequired,
@@ -231,6 +288,7 @@ CalendarView.propTypes = {
     zpValue: PropTypes.func.isRequired,
     onToggleZp: PropTypes.func.isRequired,
     workingDays: PropTypes.arrayOf(PropTypes.number).isRequired,
+    canOpenTrainings: PropTypes.bool,
 };
 
 export default CalendarView;

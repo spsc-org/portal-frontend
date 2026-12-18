@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite"
+import { useSearchParams } from "react-router"
 import StaffLayout from "./shared/ui/StaffLayout.jsx"
 import { useViewModel } from "../../shared/mvvm/useViewModel.js"
 import { ViewModelProvider } from "../../shared/mvvm/ViewModelContext.jsx"
@@ -9,8 +10,15 @@ import TrainingsTable from "./view/TrainingsTable.jsx"
 
 // Реєстр "Навчання" — курси персоналу (період, місце проведення, контактна особа, учасники).
 // Порт origin ReactPages/Staff/TrainingsPage.jsx; права staff-trainings.read / .manage.
+// ?training={id} — посилання на курс (з календаря Присутності): VM перестворюється через key.
 const TrainingsPage = () => {
-  const vm = useViewModel((deps) => new TrainingsViewModel(deps))
+  const [searchParams] = useSearchParams()
+  const focusTrainingId = searchParams.get("training")
+  return <TrainingsContent key={focusTrainingId ?? ""} focusTrainingId={focusTrainingId} />
+}
+
+const TrainingsContent = observer(({ focusTrainingId }) => {
+  const vm = useViewModel((deps) => new TrainingsViewModel({ ...deps, focusTrainingId }))
   usePageTitle("Навчання")
 
   return (
@@ -30,6 +38,6 @@ const TrainingsPage = () => {
       </StaffLayout>
     </ViewModelProvider>
   )
-}
+})
 
-export default observer(TrainingsPage)
+export default TrainingsPage

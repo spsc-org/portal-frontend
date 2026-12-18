@@ -1,4 +1,5 @@
-import { observable } from 'mobx'
+import { observable, when } from 'mobx'
+import toast from 'react-hot-toast'
 import { format } from 'date-fns'
 import { makeViewModel } from '../../../shared/mvvm/makeViewModel.js'
 import { createCommands } from '../../../shared/mvvm/commands.js'
@@ -29,13 +30,24 @@ const yearOf = (date) => Number(String(date).slice(0, 4))
 
 // Курс "стосується" року, якщо його період перетинає цей рік
 // (бекенд: Training::scopeOverlappingYear — експорт має збігатися з таблицею).
-const overlapsYear = (training, year) => yearOf(training.start_date) <= year && yearOf(training.end_date) >= year
+// Курс без дат (запланований з плану потоків) видно в будь-якому році.
+export const isPlanned = (training) => !training.start_date
+const overlapsYear = (training, year) =>
+  isPlanned(training) || (yearOf(training.start_date) <= year && yearOf(training.end_date) >= year)
 
-// Бекенд: Training::scopeSearch.
+// Бекенд: Training::scopeSearch (+ № потоку — точний збіг).
 const matchesQuery = (training, q) => {
-  const needle = q.toLowerCase()
+  const needle = q.toLowerCase().trim()
+  if (training.stream_number && String(training.stream_number) === needle.replace(/^№\s*/, '')) return true
   return [training.name, training.company?.name, training.contact_person, ...training.users.map((u) => u.name)]
     .some((value) => (value || '').toLowerCase().includes(needle))
+}
+
+// Курси з датами — як віддає бекенд (новіші вище), заплановані — наприкінці за № потоку.
+const byPlannedLast = (a, b) => {
+  if (isPlanned(a) !== isPlanned(b)) return isPlanned(a) ? 1 : -1
+  if (isPlanned(a)) return (a.stream_number ?? Infinity) - (b.stream_number ?? Infinity) || a.id - b.id
+  return 0
 }
 
 /** /staff/trainings: реєстр курсів — фільтри (рік, пошук), CRUD (право manage), експорт. */
@@ -44,12 +56,17 @@ export class TrainingsViewModel {
   q = ''
   year = null // null = усі роки
   isCreateOpen = false
+  isImportOpen = false
   editingTraining = null
   deletingTraining = null
+  // Deep link ?training={id} (посилання з календаря Присутності): показати й підсвітити курс.
+  focusTrainingId = null
+  highlightedTrainingId = null
 
-  constructor({ scope, stores }) {
+  constructor({ scope, stores, focusTrainingId }) {
     this.scope = scope
     this.stores = stores
+    this.focusTrainingId = Number(focusTrainingId) || null
     this.q = readStored(STORAGE_Q, '')
     this.year = readStored(STORAGE_YEAR, this.currentYear)
     makeViewModel(this, { editingTraining: observable.ref, deletingTraining: observable.ref })
@@ -60,25 +77,49 @@ export class TrainingsViewModel {
     this.cmd = createCommands(scope, { remove: TRAINING_COMMANDS.remove })
   }
 
+  mount() {
+    if (!this.focusTrainingId) return undefined
+    return when(() => this.listQuery.isSuccess, () => this.applyFocus())
+  }
+
+  /**
+   * Фільтри підлаштовуються під курс лише для цього перегляду (без запису в
+   * localStorage): рік — якщо курс у нього не потрапляє, пошук — якщо не збігається.
+   */
+  applyFocus() {
+    const training = this.trainings.find((t) => t.id === this.focusTrainingId)
+    if (!training) {
+      toast.error('Курс не знайдено — можливо, його видалено')
+      return
+    }
+    if (this.year !== null && !overlapsYear(training, this.year)) this.year = yearOf(training.start_date)
+    if (this.q && !matchesQuery(training, this.q)) this.q = ''
+    this.highlightedTrainingId = training.id
+  }
+
   get auth() { return this.stores.session.auth }
   get canView() { return canViewTrainings(this.auth) }
   get canManage() { return canManageTrainings(this.auth) }
   get isLoading() { return this.listQuery.isLoading }
   get users() { return this.optionsQuery.data?.users || [] }
   get companies() { return this.optionsQuery.data?.companies || [] }
+  get studyForms() { return this.optionsQuery.data?.study_forms || [] }
+  studyFormLabel(value) { return this.studyForms.find((f) => f.value === value)?.label || '' }
   get trainings() { return this.listQuery.data || [] }
 
   /** Роки, що зустрічаються в реєстрі (+ поточний), від нових до старих — чипи фільтра. */
   get years() {
     const set = new Set([this.currentYear])
-    this.trainings.forEach((t) => {
+    this.trainings.filter((t) => !isPlanned(t)).forEach((t) => {
       for (let y = yearOf(t.start_date); y <= yearOf(t.end_date); y++) set.add(y)
     })
     return [...set].sort((a, b) => b - a)
   }
 
   get filtered() {
-    return this.trainings.filter((t) => (this.year === null || overlapsYear(t, this.year)) && (!this.q || matchesQuery(t, this.q)))
+    return this.trainings
+      .filter((t) => (this.year === null || overlapsYear(t, this.year)) && (!this.q || matchesQuery(t, this.q)))
+      .sort(byPlannedLast)
   }
 
   get participantsTotal() { return new Set(this.filtered.flatMap((t) => t.users.map((u) => u.id))).size }
@@ -103,7 +144,11 @@ export class TrainingsViewModel {
     this.setYear(this.currentYear)
   }
 
+  get plannedCount() { return this.filtered.filter(isPlanned).length }
+
   openCreate() { this.isCreateOpen = true }
+  openImport() { this.isImportOpen = true }
+  closeImport() { this.isImportOpen = false }
   openEdit(training) { this.editingTraining = training }
   closeForm() {
     this.isCreateOpen = false
@@ -124,8 +169,12 @@ export class TrainingsViewModel {
  */
 export class TrainingFormViewModel {
   name = ''
+  streamNumber = ''
   startDate = undefined
   endDate = undefined
+  durationDays = ''
+  studyForm = null
+  seats = ''
   company = null
   contactPerson = ''
   participants = []
@@ -136,6 +185,10 @@ export class TrainingFormViewModel {
     this.training = training ?? null
     if (training) {
       this.name = training.name || ''
+      this.streamNumber = training.stream_number ? String(training.stream_number) : ''
+      this.durationDays = training.duration_days ? String(training.duration_days) : ''
+      this.studyForm = training.study_form || null
+      this.seats = training.seats ? String(training.seats) : ''
       this.startDate = training.start_date ? new Date(training.start_date) : undefined
       this.endDate = training.end_date ? new Date(training.end_date) : undefined
       this.company = training.company || null
@@ -155,6 +208,8 @@ export class TrainingFormViewModel {
   get isCompanyPending() { return this.cmd.createCompany.isPending }
   get users() { return this.registry.users }
   get companies() { return this.registry.companies }
+  get studyForms() { return this.registry.studyForms }
+  get selectedStudyForm() { return this.studyForms.find((f) => f.value === this.studyForm) || null }
 
   /** Новий курс — за замовчуванням "СБУ" (довідник може довантажитись після відкриття). */
   get selectedCompany() {
@@ -163,13 +218,34 @@ export class TrainingFormViewModel {
   }
 
   get datesInvalid() { return Boolean(this.startDate && this.endDate && this.endDate < this.startDate) }
+  /** Дати — обидві або жодної (без дат курс вважається запланованим). */
+  get datesIncomplete() { return Boolean(this.startDate) !== Boolean(this.endDate) }
 
+  /** Порожньо → null; інакше ціле в [min, max], або NaN (невалідне). */
+  static positiveInt(value, max) {
+    const text = String(value ?? '').trim()
+    if (!text) return null
+    const n = Number(text)
+    return Number.isInteger(n) && n >= 1 && n <= max ? n : NaN
+  }
+  get streamNumberValue() { return TrainingFormViewModel.positiveInt(this.streamNumber, 99999) }
+  get durationValue() { return TrainingFormViewModel.positiveInt(this.durationDays, 365) }
+  get seatsValue() { return TrainingFormViewModel.positiveInt(this.seats, 1000) }
+  get numbersInvalid() {
+    return [this.streamNumberValue, this.durationValue, this.seatsValue].some((v) => Number.isNaN(v))
+  }
+
+  // Учасники й дати не обов'язкові: курс з плану заводять заздалегідь, решту — пізніше.
   get isValid() {
-    return Boolean(this.name.trim() && this.startDate && this.endDate && !this.datesInvalid
-      && this.selectedCompany?.id && this.participants.length > 0)
+    return Boolean(this.name.trim() && !this.datesInvalid && !this.datesIncomplete && !this.numbersInvalid
+      && this.selectedCompany?.id)
   }
 
   setName(value) { this.name = value }
+  setStreamNumber(value) { this.streamNumber = value }
+  setDurationDays(value) { this.durationDays = value }
+  setStudyForm(option) { this.studyForm = option?.value ?? null }
+  setSeats(value) { this.seats = value }
   setStartDate(value) { this.startDate = value }
   setEndDate(value) { this.endDate = value }
   setContactPerson(value) { this.contactPerson = value }
@@ -192,8 +268,12 @@ export class TrainingFormViewModel {
     if (!this.isValid) return
     const payload = {
       name: this.name.trim(),
-      startDate: format(this.startDate, 'yyyy-MM-dd'),
-      endDate: format(this.endDate, 'yyyy-MM-dd'),
+      streamNumber: this.streamNumberValue,
+      startDate: this.startDate ? format(this.startDate, 'yyyy-MM-dd') : null,
+      endDate: this.endDate ? format(this.endDate, 'yyyy-MM-dd') : null,
+      durationDays: this.durationValue,
+      studyForm: this.studyForm,
+      seats: this.seatsValue,
       company: this.selectedCompany,
       contactPerson: this.contactPerson.trim(),
       userIds: this.participants.map((u) => u.id),
@@ -201,4 +281,69 @@ export class TrainingFormViewModel {
     if (this.isEditing) this.cmd.update.mutate({ trainingId: this.training.id, ...payload }, { onSuccess })
     else this.cmd.create.mutate(payload, { onSuccess })
   }
+}
+
+/**
+ * Імпорт курсів з Excel: файл + місце проведення за замовчуванням →
+ * "Перевірити" (dry run, звіт без збереження) → "Імпортувати" (той самий файл).
+ * Створюється при відкритті модалки.
+ */
+export class TrainingImportViewModel {
+  file = null
+  company = null
+  preview = null // звіт dry run
+  result = null // звіт справжнього імпорту
+  fileError = ''
+
+  constructor({ scope, registry }) {
+    this.scope = scope
+    this.registry = registry
+    makeViewModel(this, { registry: false, file: observable.ref, company: observable.ref, preview: observable.ref, result: observable.ref })
+    this.cmd = createCommands(scope, { import: TRAINING_COMMANDS.import })
+  }
+
+  get companies() { return this.registry.companies }
+  get selectedCompany() {
+    return this.company || this.companies.find((c) => c.name === DEFAULT_COMPANY_NAME) || null
+  }
+  get isPending() { return this.cmd.import.isPending }
+  get report() { return this.result || this.preview }
+  get canImport() {
+    const s = this.preview?.summary
+    return Boolean(s && !this.result && s.create + s.update > 0)
+  }
+
+  setFile(file) {
+    this.file = file || null
+    this.preview = null
+    this.result = null
+    this.fileError = ''
+  }
+  setCompany(option) {
+    this.company = option
+    this.preview = null
+  }
+
+  async run(dryRun) {
+    if (!this.file) return
+    this.fileError = ''
+    try {
+      const report = await this.cmd.import.run({ file: this.file, companyId: this.selectedCompany?.id, dryRun })
+      this.setReport(report, dryRun)
+    } catch (error) {
+      this.setFileError(error?.payload?.data?.error || '')
+    }
+  }
+  check() { return this.run(true) }
+  confirm() { return this.run(false) }
+
+  setReport(report, dryRun) {
+    if (dryRun) this.preview = report
+    else {
+      this.result = report
+      const { create, update } = report.summary
+      toast.success(`Імпорт завершено: додано ${create}, оновлено ${update}`)
+    }
+  }
+  setFileError(message) { this.fileError = message }
 }

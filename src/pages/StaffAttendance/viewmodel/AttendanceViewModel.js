@@ -13,6 +13,7 @@ import {
 import { makeViewModel } from '../../../shared/mvvm/makeViewModel.js'
 import { createCommands } from '../../../shared/mvvm/commands.js'
 import { staffOptionsQuery } from '../../Staff/model/staffCommands.js'
+import { canViewTrainings } from '../../Staff/shared/lib/trainingPermissions.js'
 import { DEFAULT_FILTERS, QUERY_KEYS, STORAGE_KEYS, VALIDATION_MESSAGES, VIEW_MODES } from '../constants/attendanceConfig.js'
 import { fetchCalendar, VACATION_SCHEDULE_URL } from '../model/attendanceApi.js'
 import { ATTENDANCE_COMMANDS, errorToast, validationToast } from '../model/attendanceCommands.jsx'
@@ -79,8 +80,9 @@ export class AttendanceViewModel {
   // Оптимістичний стан ЗП: employee_id → bool (поверх даних календаря)
   zpOverrides = new Map()
 
-  constructor({ scope }) {
+  constructor({ scope, stores }) {
     this.scope = scope
+    this.stores = stores
     makeViewModel(this, {
       filters: observable.ref,
       currentDate: observable.ref,
@@ -125,6 +127,10 @@ export class AttendanceViewModel {
   }
   get holidays() {
     return this.calendarQuery.data?.holidays || []
+  }
+  /** Курси реєстру в календарі — посиланнями лише для тих, хто бачить /staff/trainings. */
+  get canOpenTrainings() {
+    return canViewTrainings(this.stores.session.auth)
   }
   get calendarData() {
     return (this.calendarQuery.data?.data || []).map((row) => ({ ...row, zp: Boolean(row.zp) }))
