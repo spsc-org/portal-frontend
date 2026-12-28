@@ -152,6 +152,13 @@ const TrainingsTable = ({ vm }) => {
                                                     <i className="fa-regular fa-pen" aria-hidden="true"></i>
                                                 </IconButton>
                                             </Tooltip>
+                                            <Tooltip content="Дублювати курс (без учасників)">
+                                                <IconButton size="xs" variant="text" color="secondary"
+                                                            aria-label={`Дублювати курс ${training.name}`}
+                                                            onClick={() => vm.openDuplicate(training)}>
+                                                    <i className="fa-regular fa-copy" aria-hidden="true"></i>
+                                                </IconButton>
+                                            </Tooltip>
                                             <Tooltip content="Видалити курс">
                                                 <IconButton size="xs" variant="text" color="error"
                                                             aria-label={`Видалити курс ${training.name}`}
@@ -171,9 +178,10 @@ const TrainingsTable = ({ vm }) => {
             <TrainingImportModal open={vm.isImportOpen} registry={vm} onClose={vm.closeImport}/>
 
             <TrainingModal
-                open={vm.isCreateOpen || Boolean(vm.editingTraining)}
+                open={vm.isFormOpen}
                 registry={vm}
                 training={vm.editingTraining}
+                template={vm.duplicatingTraining}
                 onClose={vm.closeForm}
             />
 

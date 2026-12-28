@@ -127,7 +127,7 @@ const DocumentFormModal = ({ open, onClose, mode = "create", documentId = null, 
                                   id="typeId"
                                   value={form.typeId}
                                   onChange={vm.changeSelect("typeId")}/>
-                    <DatePicker onChange={vm.changeDate} error={errors?.regDate} date={form.regDate} errors
+                    <DatePicker onChange={vm.changeDate} error={errors?.regDate} value={form.regDate}
                                 label="Дата реєстрації"/>
                     {fields}
                 </div>

@@ -58,6 +58,8 @@ export class TrainingsViewModel {
   isCreateOpen = false
   isImportOpen = false
   editingTraining = null
+  /** Курс-зразок для "Дублювати": нова форма з його полями, без учасників. */
+  duplicatingTraining = null
   deletingTraining = null
   // Deep link ?training={id} (посилання з календаря Присутності): показати й підсвітити курс.
   focusTrainingId = null
@@ -69,7 +71,9 @@ export class TrainingsViewModel {
     this.focusTrainingId = Number(focusTrainingId) || null
     this.q = readStored(STORAGE_Q, '')
     this.year = readStored(STORAGE_YEAR, this.currentYear)
-    makeViewModel(this, { editingTraining: observable.ref, deletingTraining: observable.ref })
+    makeViewModel(this, {
+      editingTraining: observable.ref, duplicatingTraining: observable.ref, deletingTraining: observable.ref,
+    })
 
     const enabled = () => ({ enabled: this.canView })
     this.optionsQuery = scope.query({ ...trainingQueries.options, options: enabled })
@@ -150,9 +154,12 @@ export class TrainingsViewModel {
   openImport() { this.isImportOpen = true }
   closeImport() { this.isImportOpen = false }
   openEdit(training) { this.editingTraining = training }
+  openDuplicate(training) { this.duplicatingTraining = training }
+  get isFormOpen() { return this.isCreateOpen || Boolean(this.editingTraining || this.duplicatingTraining) }
   closeForm() {
     this.isCreateOpen = false
     this.editingTraining = null
+    this.duplicatingTraining = null
   }
 
   askDelete(training) { this.deletingTraining = training }
@@ -179,23 +186,31 @@ export class TrainingFormViewModel {
   contactPerson = ''
   participants = []
 
-  constructor({ scope, registry, training }) {
+  /**
+   * `training` — редагування; `template` — дублювання: новий курс з полями зразка,
+   * але без учасників (їх набирають наново).
+   */
+  constructor({ scope, registry, training, template }) {
     this.scope = scope
     this.registry = registry
     this.training = training ?? null
-    if (training) {
-      this.name = training.name || ''
-      this.streamNumber = training.stream_number ? String(training.stream_number) : ''
-      this.durationDays = training.duration_days ? String(training.duration_days) : ''
-      this.studyForm = training.study_form || null
-      this.seats = training.seats ? String(training.seats) : ''
-      this.startDate = training.start_date ? new Date(training.start_date) : undefined
-      this.endDate = training.end_date ? new Date(training.end_date) : undefined
-      this.company = training.company || null
-      this.contactPerson = training.contact_person || ''
-      this.participants = (training.users || []).map((u) => ({ id: u.id, name: u.name }))
+    this.isDuplicate = !training && Boolean(template)
+    const source = training || template
+    if (source) {
+      this.name = source.name || ''
+      this.streamNumber = source.stream_number ? String(source.stream_number) : ''
+      this.durationDays = source.duration_days ? String(source.duration_days) : ''
+      this.studyForm = source.study_form || null
+      this.seats = source.seats ? String(source.seats) : ''
+      this.startDate = source.start_date ? new Date(source.start_date) : undefined
+      this.endDate = source.end_date ? new Date(source.end_date) : undefined
+      this.company = source.company || null
+      this.contactPerson = source.contact_person || ''
     }
-    makeViewModel(this, { registry: false, training: false, company: observable.ref, participants: observable.ref })
+    if (training) this.participants = (training.users || []).map((u) => ({ id: u.id, name: u.name }))
+    makeViewModel(this, {
+      registry: false, training: false, isDuplicate: false, company: observable.ref, participants: observable.ref,
+    })
     this.cmd = createCommands(scope, {
       create: TRAINING_COMMANDS.create,
       update: TRAINING_COMMANDS.update,

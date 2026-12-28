@@ -11,12 +11,12 @@ import DatePicker from "../../../components/fields/DatePicker.jsx"
 
 // Створення/редагування курсу. Місце проведення (у коді/БД — `company`) —
 // довідник; нове місце, введене в селекторі, одразу зберігається в БД і обирається.
-const TrainingModalInner = observer(({ registry, training, onClose }) => {
-    const vm = useViewModel((deps) => new TrainingFormViewModel({ ...deps, registry, training }))
+const TrainingModalInner = observer(({ registry, training, template, onClose }) => {
+    const vm = useViewModel((deps) => new TrainingFormViewModel({ ...deps, registry, training, template }))
 
     return (
         <Modal data-i-doc="modal:staff-trainings-add-edit" open onClose={onClose} size="md">
-            <ModalHeader title={vm.isEditing ? "Редагувати курс" : "Новий курс"}/>
+            <ModalHeader title={vm.isEditing ? "Редагувати курс" : vm.isDuplicate ? "Дублювати курс" : "Новий курс"}/>
             <ModalBody className="flex flex-col gap-3">
                 <div className="grid grid-cols-[7rem_1fr] gap-3">
                     <Input label="№ потоку" name="stream_number" inputMode="numeric" value={vm.streamNumber}
